@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Send, CheckCircle2, PhoneCall, Sparkles } from 'lucide-react';
 import { collegeConfig } from '../../../config/collegeConfig';
+import { submitLead } from '../../../services/crmApi';
 import styles from './AdmissionInquiryForm.module.css';
 
 interface AdmissionInquiryFormProps {
@@ -23,6 +24,7 @@ export const AdmissionInquiryForm: React.FC<AdmissionInquiryFormProps> = ({
 
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({
@@ -31,31 +33,42 @@ export const AdmissionInquiryForm: React.FC<AdmissionInquiryFormProps> = ({
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg(null);
 
-    // Save lead to local storage (and Firebase Firestore ready)
-    setTimeout(() => {
-      try {
-        const existingLeads = JSON.parse(localStorage.getItem('karam_iti_leads') || '[]');
-        const newLead = {
-          ...formData,
-          id: 'LEAD-' + Date.now(),
-          timestamp: new Date().toISOString(),
-          status: 'New Inquiry',
-        };
-        localStorage.setItem('karam_iti_leads', JSON.stringify([newLead, ...existingLeads]));
-      } catch (err) {
-        console.error('Local lead storage error', err);
-      }
-
-      setLoading(false);
+    const params = new URLSearchParams(window.location.search);
+    try {
+      await submitLead({
+        candidateName: formData.name.trim(),
+        mobile: formData.phone.trim(),
+        guardianName: formData.guardianName.trim(),
+        interestedTrade: formData.trade.trim().toUpperCase(),
+        qualification: formData.qualification,
+        cityOrVillage: formData.city.trim(),
+        source: 'WEBSITE_FORM',
+        metadata: {
+          pageUrl: window.location.href,
+          referrer: document.referrer || undefined,
+          utmSource: params.get('utm_source') || undefined,
+          utmMedium: params.get('utm_medium') || undefined,
+          utmCampaign: params.get('utm_campaign') || undefined,
+        },
+      });
       setSubmitted(true);
       if (onSuccess) {
         setTimeout(onSuccess, 2000);
       }
-    }, 600);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Unable to submit inquiry right now. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (submitted) {
@@ -213,6 +226,23 @@ export const AdmissionInquiryForm: React.FC<AdmissionInquiryFormProps> = ({
           />
         </div>
       </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            marginTop: '12px',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            backgroundColor: '#FEF2F2',
+            border: '1px solid #FECACA',
+            color: '#B91C1C',
+            fontSize: '13px',
+          }}
+        >
+          {errorMsg}
+        </div>
+      )}
 
       <button
         type="submit"
